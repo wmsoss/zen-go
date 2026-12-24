@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"net/http"
+		"net/http"
 	"strconv"
 	"time"
 
@@ -22,55 +22,6 @@ import (
 
 // Version: M2 版本标识，健康检查里返回。
 const Version = "m2"
-
-var placeholderTmpl = template.Must(template.New("placeholder").Parse(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>{{.Title}}</title></head>
-<body>
-<h1>{{.Title}}</h1>
-<p>{{.Message}}</p>
-<hr><small>served by zhonger-go {{.Version}} · path {{.Path}}</small>
-</body></html>
-`))
-
-type placeholderData struct {
-	Title   string
-	Message string
-	Version string
-	Path    string
-}
-
-var shopListTmpl = template.Must(template.New("shopList").Funcs(tmplFuncs).Parse(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>商城</title></head>
-<body>
-<h1>商城</h1>
-{{if .Products}}
-<ul>
-{{range .Products}}<li><a href="/shop/{{.Slug}}">{{.Name}}</a> — {{formatMoney .PriceCents .Currency}}</li>
-{{end}}
-</ul>
-{{else}}
-<p>暂无上架商品。</p>
-{{end}}
-<hr><small>served by zhonger-go {{.Version}}</small>
-</body></html>
-`))
-
-var shopDetailTmpl = template.Must(template.New("shopDetail").Funcs(tmplFuncs).Parse(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>{{.Product.Name}} · 商城</title></head>
-<body>
-<h1>{{.Product.Name}}</h1>
-<p>{{.Product.Description}}</p>
-<p>价格：{{formatMoney .Product.PriceCents .Product.Currency}}</p>
-{{if .Error}}<p style="color:red">{{.Error}}</p>{{end}}
-<form method="post" action="/shop/{{.Product.Slug}}/buy">
-<label>邮箱 <input type="email" name="email" required></label><br>
-<label>数量 <input type="number" name="quantity" value="1" min="1" max="100" required></label><br>
-<button type="submit">下单</button>
-</form>
-<p><a href="/shop">返回商城</a></p>
-<hr><small>served by zhonger-go {{.Version}}</small>
-</body></html>
-`))
 
 var orderTmpl = template.Must(template.New("order").Funcs(tmplFuncs).Parse(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>订单 #{{.Order.ID}}</title></head>
@@ -132,16 +83,9 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func placeholder(title, message string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = placeholderTmpl.Execute(w, placeholderData{
-			Title:   title,
-			Message: message,
-			Version: Version,
-			Path:    r.URL.Path,
-		})
-	}
+func labPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = labTmpl.Execute(w, map[string]any{"Title": "Lab · AI 玩具", "Desc": "AI 小玩具入口：实测样本与自用工具。", "Version": Version})
 }
 
 // handler: 持有存储与支付商的公共处理器。
@@ -158,8 +102,8 @@ func (h *handler) shopList(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = shopListTmpl.Execute(w, map[string]any{
-		"Products": products,
-		"Version":  Version,
+		"Title": "商城", "Desc": "只上架亲自跑通的东西。",
+		"Products": products, "Version": Version,
 	})
 }
 
@@ -175,9 +119,8 @@ func (h *handler) shopDetail(w http.ResponseWriter, r *http.Request) {
 func (h *handler) renderDetail(w http.ResponseWriter, p *store.Product, errMsg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = shopDetailTmpl.Execute(w, map[string]any{
-		"Product": p,
-		"Error":   errMsg,
-		"Version": Version,
+		"Title": p.Name, "Desc": p.Description,
+		"Product": p, "Error": errMsg, "Version": Version,
 	})
 }
 
@@ -282,9 +225,8 @@ func Router(s *store.Store, pay payment.Provider) http.Handler {
 	r.Get("/orders/{token}", h.orderPage)
 	r.Post("/api/orders/{token}/checkout", h.checkout)
 	r.Post("/api/webhooks/payment", h.paymentWebhook)
-	lab := placeholder("AI 玩具即将上线", "这里以后是 /lab：AI 小玩具入口（M4）。")
-	r.Get("/lab", lab)
-	r.Get("/lab/", lab)
+	r.Get("/lab", labPage)
+	r.Get("/lab/", labPage)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
