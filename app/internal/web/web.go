@@ -88,6 +88,16 @@ func labPage(w http.ResponseWriter, r *http.Request) {
 	_ = labTmpl.Execute(w, map[string]any{"Title": "Lab · AI 玩具", "Desc": "AI 小玩具入口：实测样本与自用工具。", "Version": Version})
 }
 
+func labReviewPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = reviewTmpl.Execute(w, map[string]any{"Title": "文章过审系统", "Desc": "多平台 AI 检测矩阵与改写引擎，文章过审再发布。", "Version": Version})
+}
+
+func labZensyncPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = zensyncTmpl.Execute(w, map[string]any{"Title": "zensync", "Desc": "四个 agent 共用一套规则与 skill，一条命令同步。", "Version": Version})
+}
+
 // handler: 持有存储与支付商的公共处理器。
 type handler struct {
 	store *store.Store
@@ -227,6 +237,8 @@ func Router(s *store.Store, pay payment.Provider) http.Handler {
 	r.Post("/api/webhooks/payment", h.paymentWebhook)
 	r.Get("/lab", labPage)
 	r.Get("/lab/", labPage)
+	r.Get("/lab/review", labReviewPage)
+	r.Get("/lab/zensync", labZensyncPage)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

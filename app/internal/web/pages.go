@@ -48,7 +48,8 @@ var labTmpl = template.Must(template.New("lab").Parse(pageHead + `
 <div class="grid">
 <div class="card"><span class="no">01</span><h2>图文生成样本</h2><p>AI 图文生成器跑出的真实样本，每周更新，成本和效果都摊开写。</p><span class="tag">已上线 · 博客里看</span></div>
 <div class="card"><span class="no">02</span><h2>用量与账单</h2><p>token 用量、剩余百分比、云空间占用，一页看清。</p><span class="tag">自用中</span></div>
-<div class="card"><span class="no">03</span><h2>下一个玩具</h2><p>还在工位上。想看什么，先去博客留言区喊一声。</p><span class="tag">筹备中</span></div>
+<a class="card" href="/lab/review"><span class="no">03</span><h2>文章过审系统</h2><p>多平台 AI 检测矩阵加改写引擎，文章过审再发布。</p><span class="tag">建设中 · 看介绍</span></a>
+<a class="card" href="/lab/zensync"><span class="no">04</span><h2>zensync</h2><p>四个 agent 共用一套规则与 skill，一条命令同步。</p><span class="tag">自用中 · 看介绍</span></a>
 </div></main>` + pageFoot))
 
 var shopListTmpl = template.Must(template.New("shopList").Funcs(tmplFuncs).Parse(pageHead + `
@@ -73,3 +74,27 @@ var shopDetailTmpl = template.Must(template.New("shopDetail").Funcs(tmplFuncs).P
 <label>数量<input type="number" name="quantity" value="1" min="1" max="100" required></label>
 <button class="buy" type="submit">下单</button></form>
 <p><a href="/shop">← 返回商城</a></p></main>` + pageFoot))
+
+var reviewTmpl = template.Must(template.New("review").Parse(pageHead + `
+<main><div class="kick">Lab · 文章过审系统</div>
+<h1>写完不算完，<br>过审才发布。</h1>
+<p class="lede">一套文章润色与检测系统：正文先送多平台检测，只改高风险段，再复检循环。目标是市面检测平台高通过率，小说发布这类严苛平台也尽量过。</p>
+<div class="grid">
+<div class="card"><span class="no">实测</span><h2>朱雀 100% 疑似 → 100% 人工</h2><p>同一篇文章改写前后送腾讯朱雀检测：原稿疑似 AI 100%，按长句、形容词、用对「的、地、得」改写后，人工特征 100%。</p><span class="tag">2026-12-25 实测</span></div>
+<div class="card"><span class="no">矩阵</span><h2>没有统一 AI 率</h2><p>朱雀过了不代表别家过。中文五家每轮必测，付费平台定稿抽测，小说平台按低质行为清单模拟。</p><span class="tag">四层检测</span></div>
+<div class="card"><span class="no">引擎</span><h2>七层改写</h2><p>段落结构、句法长短交错、中文标点、词汇、上下文关联、小说场景、事实锁。数字与结论逐项对账，不改事实。</p><span class="tag">只改高风险段</span></div>
+<div class="card"><span class="no">API</span><h2>润色接口规划中</h2><p>POST /v1/polish 分博客、小说、学术场景，标准与严苛两档，异步出检测报告。</p><span class="tag">建设中</span></div>
+</div>
+<p style="margin-top:40px"><a href="/lab" style="color:var(--acc);font-weight:700">← 返回 Lab</a></p></main>` + pageFoot))
+
+var zensyncTmpl = template.Must(template.New("zensync").Parse(pageHead + `
+<main><div class="kick">Lab · zensync</div>
+<h1>四个 agent，<br>一套 skill。</h1>
+<p class="lede">zensync 是自研的同步 CLI，命令叫 zen。绑一个私有 git 仓，一条 zen sync 把全局规则、skill、MCP 配置在几台设备、几个 agent 之间对齐。</p>
+<div class="grid">
+<div class="card"><span class="no">瘦身</span><h2>112 个 → 53 个</h2><p>四个 agent 目录并集导入 112 个 skill，黑名单排除后同步仓剩 53 个。排除不是卸载，本地副本照常用。</p><span class="tag">skills-ignore.txt</span></div>
+<div class="card"><span class="no">安全门</span><h2>误报两次，修精确</h2><p>外部 skill 上传前检查混淆脚本、二进制与指令头。白名单只分项放行，指令头与 node_modules 仍然拦。</p><span class="tag">skills-allow.txt</span></div>
+<div class="card"><span class="no">规则</span><h2>一份正文四处分发</h2><p>同一份全局规则写进四个 agent 的规则文件，冲突保留两版，下一次 sync 自动消解，旧版留在 git 历史。</p><span class="tag">条目级合并</span></div>
+<div class="card"><span class="no">MCP</span><h2>配置也有黑名单</h2><p>mcp-ignore.txt 管 MCP 模板的导入与分发，本地模板保留。密钥 age 加密进仓，本地解密。</p><span class="tag">0.1.6</span></div>
+</div>
+<p style="margin-top:40px"><a href="/lab" style="color:var(--acc);font-weight:700">← 返回 Lab</a></p></main>` + pageFoot))
