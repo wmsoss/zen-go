@@ -1,4 +1,4 @@
-// zhonger-go: zhong-er.com Go 应用层入口（M2：商城 + 订单，支付留空）。
+// zhonger-go: zhong-er.com Go 应用层入口（M2：杂货铺 + 订单，支付留空）。
 //
 // 两个监听：
 //   - 公共服务：/api/healthz、/shop、/lab（nginx 反代到这里，见 deploy.example/）

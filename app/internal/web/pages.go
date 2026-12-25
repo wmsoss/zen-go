@@ -29,13 +29,15 @@ a.card:hover{transform:translateY(-3px);border-color:var(--acc)}
 .empty{border:1.5px dashed var(--line);border-radius:18px;padding:56px 28px;text-align:center;margin-top:44px}
 .empty b{font-size:22px}.empty p{color:var(--mut)}
 .price{font-size:30px;font-weight:800;color:var(--acc)}
+.soldout{display:inline-block;background:#78716c;color:#fff;border-radius:99px;padding:2px 12px;font-size:13px;font-weight:700;margin-top:12px}
+.card.is-soldout{opacity:.75}
 form{max-width:420px;margin-top:28px}label{display:block;margin:14px 0;font-size:14px;color:var(--mut)}
 input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:16px;margin-top:6px}
 button.buy{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:13px 34px;font-size:16px;font-weight:700;cursor:pointer}
 .err{color:#dc2626}footer{padding:26px clamp(20px,6vw,72px);border-top:1px solid var(--line);color:var(--mut);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
 </style></head><body>
 <header><a class="brand" href="/">zhong-er<i>.</i>com</a>
-<nav><a href="/">博客</a><a href="/lab">Lab</a><a href="/shop">商城</a>
+<nav><a href="/">博客</a><a href="/lab">Lab</a><a href="/shop">杂货铺</a>
 <button id="tg" onclick="var d=document.documentElement,t=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=t;try{localStorage.setItem('ze-theme',t)}catch(e){}">暗色</button></nav></header>
 `
 const pageFoot = `<footer><span>© zhong-er.com · 一个人做的站</span><span>served by zhonger-go {{.Version}}</span></footer>
@@ -53,27 +55,28 @@ var labTmpl = template.Must(template.New("lab").Parse(pageHead + `
 </div></main>` + pageFoot))
 
 var shopListTmpl = template.Must(template.New("shopList").Funcs(tmplFuncs).Parse(pageHead + `
-<main><div class="kick">Shop · 商城</div>
+<main><div class="kick">Shop · 杂货铺</div>
 <h1>卖点自己<br>用过的东西。</h1>
 <p class="lede">只上架亲自跑通、能售后的。不囤货，不刷单，付款走加好友转账。</p>
 {{if .Products}}<div class="grid">
-{{range .Products}}<a class="card" href="/shop/{{.Slug}}"><h2>{{.Name}}</h2><p>{{.Description}}</p><p class="price">{{formatMoney .PriceCents .Currency}}</p></a>{{end}}
+{{range .Products}}<a class="card{{if .SoldOut}} is-soldout{{end}}" href="/shop/{{.Slug}}"><h2>{{.Name}}</h2><p>{{.Description}}</p><p class="price">{{formatMoney .PriceCents .Currency}}</p>{{if .SoldOut}}<span class="soldout">已售罄</span>{{end}}</a>{{end}}
 </div>{{else}}
 <div class="empty"><b>货架还空着</b><p>第一件商品筹备中。上架前先去博客看看实测文章，买不买心里有数。</p>
 <p><a href="/" style="color:var(--acc);font-weight:700">去博客逛逛 →</a></p></div>
 {{end}}</main>` + pageFoot))
 
 var shopDetailTmpl = template.Must(template.New("shopDetail").Funcs(tmplFuncs).Parse(pageHead + `
-<main><div class="kick">Shop · 商品</div>
+<main><div class="kick">杂货铺 · 商品</div>
 <h1>{{.Product.Name}}</h1>
 <p class="lede">{{.Product.Description}}</p>
 <p class="price">{{formatMoney .Product.PriceCents .Product.Currency}}</p>
 {{if .Error}}<p class="err">{{.Error}}</p>{{end}}
+{{if .Product.SoldOut}}<p><span class="soldout">已售罄</span></p><p class="lede">这件已经卖完了，补货了再上架。</p>{{else}}
 <form method="post" action="/shop/{{.Product.Slug}}/buy">
 <label>邮箱<input type="email" name="email" required></label>
 <label>数量<input type="number" name="quantity" value="1" min="1" max="100" required></label>
-<button class="buy" type="submit">下单</button></form>
-<p><a href="/shop">← 返回商城</a></p></main>` + pageFoot))
+<button class="buy" type="submit">下单</button></form>{{end}}
+<p><a href="/shop">← 返回杂货铺</a></p></main>` + pageFoot))
 
 var reviewTmpl = template.Must(template.New("review").Parse(pageHead + `
 <main><div class="kick">Lab · 文章过审系统</div>

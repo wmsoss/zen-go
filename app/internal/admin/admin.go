@@ -49,7 +49,7 @@ var adminTmpl = template.Must(template.New("admin").Funcs(template.FuncMap{
 
 {{define "productRow"}}<tr>
 <td>{{.ID}}</td><td>{{.Slug}}</td><td>{{.Name}}</td>
-<td>{{formatMoney .PriceCents .Currency}}</td><td>{{if .Active}}上架{{else}}下架{{end}}</td>
+<td>{{formatMoney .PriceCents .Currency}}</td><td>{{if .Active}}上架{{else}}下架{{end}}{{if .SoldOut}} · 已售罄{{end}}</td>
 <td><a href="/admin/products/{{.ID}}/edit">编辑</a></td>
 <td><form method="post" action="/admin/products/{{.ID}}/toggle" hx-post="/admin/products/{{.ID}}/toggle" hx-target="closest tr" hx-swap="outerHTML"><button type="submit">{{if .Active}}下架{{else}}上架{{end}}</button></form></td>
 </tr>{{end}}
@@ -80,6 +80,7 @@ var adminTmpl = template.Must(template.New("admin").Funcs(template.FuncMap{
 <label>价格 <input type="text" name="price" value="{{.Price}}" required></label>（如 19.99，单位为币种主单位）<br>
 <label>币种 <input type="text" name="currency" value="{{.Product.Currency}}" maxlength="3" required></label><br>
 <label>上架 <input type="checkbox" name="active" {{if .Product.Active}}checked{{end}}></label><br>
+<label>已售罄 <input type="checkbox" name="sold_out" {{if .Product.SoldOut}}checked{{end}}></label><br>
 <button type="submit">保存</button>
 </form>
 <p><a href="/admin/products">返回商品列表</a></p>
@@ -241,11 +242,11 @@ func (h *handler) productList(w http.ResponseWriter, r *http.Request) {
 }
 
 type productFormData struct {
-	Title    string
-	Action   string
-	Product  *store.Product
-	Price    string
-	Error    string
+	Title   string
+	Action  string
+	Product *store.Product
+	Price   string
+	Error   string
 }
 
 func (h *handler) renderProductForm(w http.ResponseWriter, status int, data productFormData) {
@@ -274,6 +275,7 @@ func productFromForm(r *http.Request) (*store.Product, string, error) {
 	p.Description = r.FormValue("description")
 	p.Currency = strings.ToUpper(strings.TrimSpace(r.FormValue("currency")))
 	p.Active = r.FormValue("active") == "on"
+	p.SoldOut = r.FormValue("sold_out") == "on"
 	priceStr := r.FormValue("price")
 	price, err := parsePriceCents(priceStr)
 	if err != nil {
@@ -319,10 +321,10 @@ func (h *handler) productEditForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.renderProductForm(w, http.StatusOK, productFormData{
-		Title:  "编辑商品",
-		Action: fmt.Sprintf("/admin/products/%d/edit", p.ID),
+		Title:   "编辑商品",
+		Action:  fmt.Sprintf("/admin/products/%d/edit", p.ID),
 		Product: p,
-		Price:  fmt.Sprintf("%d.%02d", p.PriceCents/100, p.PriceCents%100),
+		Price:   fmt.Sprintf("%d.%02d", p.PriceCents/100, p.PriceCents%100),
 	})
 }
 

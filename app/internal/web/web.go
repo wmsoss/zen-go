@@ -1,4 +1,4 @@
-// Package web: zhong-er.com 公共应用层路由（M2：商城 + 订单，支付留空）。
+// Package web: zhong-er.com 公共应用层路由（M2：杂货铺 + 订单，支付留空）。
 //
 // nginx 只把 /api、/shop、/lab 三段路径反代到这里；站根 / 仍由 Hugo 静态站直出。
 // 订单只走到 pending_payment：支付未接入，结账端点一律 501（见 internal/payment）。
@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-		"net/http"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -38,7 +38,7 @@ var orderTmpl = template.Must(template.New("order").Funcs(tmplFuncs).Parse(`<!do
 {{if eq .Order.Status "cancelled"}}
 <p>该订单已取消。</p>
 {{end}}
-<p><a href="/shop">返回商城</a></p>
+<p><a href="/shop">返回杂货铺</a></p>
 <hr><small>served by zhonger-go {{.Version}}</small>
 </body></html>
 `))
@@ -112,7 +112,7 @@ func (h *handler) shopList(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = shopListTmpl.Execute(w, map[string]any{
-		"Title": "商城", "Desc": "只上架亲自跑通的东西。",
+		"Title": "杂货铺", "Desc": "只上架亲自跑通的东西。",
 		"Products": products, "Version": Version,
 	})
 }

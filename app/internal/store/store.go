@@ -53,6 +53,7 @@ type Product struct {
 	PriceCents  int64
 	Currency    string
 	Active      bool
+	SoldOut     bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS products (
 	price_cents INTEGER NOT NULL CHECK (price_cents > 0),
 	currency TEXT NOT NULL DEFAULT 'USD',
 	active INTEGER NOT NULL DEFAULT 1,
+	sold_out INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
@@ -142,6 +144,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate order tokens: %w", err)
 	}
+	if err := migrateProductSoldOut(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate product sold_out: %w", err)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -189,6 +195,37 @@ func migrateOrderTokens(db *sql.DB) error {
 		}
 	}
 	_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(token)`)
+	return err
+}
+
+// migrateProductSoldOut: 旧库 products 表没有 sold_out 列时补列（默认 0=有货）。
+func migrateProductSoldOut(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(products)`)
+	if err != nil {
+		return err
+	}
+	has := false
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull int
+		var dflt any
+		var pk int
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if name == "sold_out" {
+			has = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if has {
+		return nil
+	}
+	_, err = db.Exec(`ALTER TABLE products ADD COLUMN sold_out INTEGER NOT NULL DEFAULT 0`)
 	return err
 }
 
@@ -293,12 +330,13 @@ func scanProduct(row interface {
 	Scan(...any) error
 }) (*Product, error) {
 	var p Product
-	var active int
+	var active, soldOut int
 	var created, updated string
-	if err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Description, &p.PriceCents, &p.Currency, &active, &created, &updated); err != nil {
+	if err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Description, &p.PriceCents, &p.Currency, &active, &soldOut, &created, &updated); err != nil {
 		return nil, err
 	}
 	p.Active = active != 0
+	p.SoldOut = soldOut != 0
 	var err error
 	if p.CreatedAt, err = parseDBTime(created); err != nil {
 		return nil, err
@@ -327,7 +365,7 @@ func scanOrder(row interface {
 	return &o, nil
 }
 
-const productColumns = `id, slug, name, description, price_cents, currency, active, created_at, updated_at`
+const productColumns = `id, slug, name, description, price_cents, currency, active, sold_out, created_at, updated_at`
 const orderColumns = `id, product_id, product_name, price_cents, currency, buyer_email, quantity, status, created_at, updated_at, token`
 
 // CreateProduct: 新增商品，slug 冲突返回 ErrConflict。
@@ -336,8 +374,8 @@ func (s *Store) CreateProduct(p *Product) error {
 		return err
 	}
 	now := dbTime(time.Now())
-	res, err := s.db.Exec(`INSERT INTO products (slug, name, description, price_cents, currency, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Slug, p.Name, p.Description, p.PriceCents, p.Currency, boolToInt(p.Active), now, now)
+	res, err := s.db.Exec(`INSERT INTO products (slug, name, description, price_cents, currency, active, sold_out, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Slug, p.Name, p.Description, p.PriceCents, p.Currency, boolToInt(p.Active), boolToInt(p.SoldOut), now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return fmt.Errorf("%w: slug %q already exists", ErrConflict, p.Slug)
@@ -410,8 +448,8 @@ func (s *Store) UpdateProduct(p *Product) error {
 	case existingID != p.ID:
 		return fmt.Errorf("%w: slug %q already exists", ErrConflict, p.Slug)
 	}
-	res, err := s.db.Exec(`UPDATE products SET slug = ?, name = ?, description = ?, price_cents = ?, currency = ?, active = ?, updated_at = ? WHERE id = ?`,
-		p.Slug, p.Name, p.Description, p.PriceCents, p.Currency, boolToInt(p.Active), dbTime(time.Now()), p.ID)
+	res, err := s.db.Exec(`UPDATE products SET slug = ?, name = ?, description = ?, price_cents = ?, currency = ?, active = ?, sold_out = ?, updated_at = ? WHERE id = ?`,
+		p.Slug, p.Name, p.Description, p.PriceCents, p.Currency, boolToInt(p.Active), boolToInt(p.SoldOut), dbTime(time.Now()), p.ID)
 	if err != nil {
 		return err
 	}
@@ -465,6 +503,9 @@ func (s *Store) CreateOrder(productID int64, buyerEmail string, quantity int) (*
 	}
 	if !p.Active {
 		return nil, fmt.Errorf("%w: product %q is not active", ErrValidation, p.Slug)
+	}
+	if p.SoldOut {
+		return nil, fmt.Errorf("%w: product %q is sold out", ErrValidation, p.Slug)
 	}
 	now := dbTime(time.Now())
 	tok, err := newOrderToken()

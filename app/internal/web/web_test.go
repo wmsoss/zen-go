@@ -24,6 +24,7 @@ func newTestEnv(t *testing.T) (*httptest.Server, *store.Store) {
 	for _, p := range []*store.Product{
 		{Slug: "book", Name: "测试商品", Description: "一本好书", PriceCents: 1999, Currency: "USD", Active: true},
 		{Slug: "off", Name: "下架商品", PriceCents: 100, Currency: "USD", Active: false},
+		{Slug: "gone", Name: "售罄商品", PriceCents: 100, Currency: "CNY", Active: true, SoldOut: true},
 	} {
 		if err := s.CreateProduct(p); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -79,6 +80,27 @@ func TestShopPages(t *testing.T) {
 	if code != 404 {
 		t.Fatalf("inactive detail: %d, want 404", code)
 	}
+	if !strings.Contains(body, "杂货铺") || strings.Contains(body, "商城") {
+		t.Fatalf("shop renamed: %s", body)
+	}
+	code, body = getBody(t, srv.URL+"/shop")
+	if code != 200 || !strings.Contains(body, "售罄商品") || !strings.Contains(body, "已售罄") {
+		t.Fatalf("sold out in list: %d %s", code, body)
+	}
+	code, body = getBody(t, srv.URL+"/shop/gone")
+	if code != 200 || !strings.Contains(body, "已售罄") || strings.Contains(body, "/buy") {
+		t.Fatalf("sold out detail: %d %s", code, body)
+	}
+	resp, err := noRedirectClient.PostForm(srv.URL+"/shop/gone/buy", url.Values{
+		"email": {"buyer@example.com"}, "quantity": {"1"},
+	})
+	if err != nil {
+		t.Fatalf("sold out buy POST: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("sold out buy: %d, want 400", resp.StatusCode)
+	}
 	code, _ = getBody(t, srv.URL+"/shop/missing")
 	if code != 404 {
 		t.Fatalf("missing detail: %d, want 404", code)
@@ -116,9 +138,9 @@ func TestBuyFlow(t *testing.T) {
 
 	// 非法输入：坏邮箱、坏数量、下架商品。
 	for _, tc := range []struct {
-		slug   string
-		email  string
-		qty    string
+		slug  string
+		email string
+		qty   string
 	}{
 		{"book", "not-an-email", "1"},
 		{"book", "buyer@example.com", "0"},
