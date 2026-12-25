@@ -24,6 +24,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"io"
+
+	"zhonger/internal/lab"
 	"zhonger/internal/store"
 )
 
@@ -192,6 +195,7 @@ func parsePriceCents(s string) (int64, error) {
 // handler: 持有存储的后台处理器。
 type handler struct {
 	store *store.Store
+	lab   *lab.Registry
 }
 
 func parseID(r *http.Request) (int64, bool) {
@@ -452,9 +456,107 @@ func (h *handler) orderCancel(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/admin/orders/%d", id), http.StatusSeeOther)
 }
 
+// --- Lab 动态注册表管理接口 ---
+
+func writeLabJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func labErrStatus(err error) int {
+	switch {
+	case errors.Is(err, lab.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, lab.ErrValidation), errors.Is(err, lab.ErrConflict):
+		return http.StatusBadRequest
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+func (h *handler) labList(w http.ResponseWriter, r *http.Request) {
+	writeLabJSON(w, http.StatusOK, map[string]any{"entries": h.lab.List(false), "root": h.lab.Root()})
+}
+
+// labUpsertLink: 给已有页面挂 Lab 入口，只写 lab.json，立即生效。
+// 请求体示例：{"slug":"mercury","title":"单滴汞实验","summary":"…","tag":"实验 · 未通过","href":"/experiments/mercury/"}
+func (h *handler) labUpsertLink(w http.ResponseWriter, r *http.Request) {
+	var e lab.Entry
+	if err := json.NewDecoder(io.LimitReader(r.Body, lab.MaxManifestBytes)).Decode(&e); err != nil {
+		writeLabJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
+		return
+	}
+	if err := h.lab.UpsertLink(&e); err != nil {
+		writeLabJSON(w, labErrStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	writeLabJSON(w, http.StatusOK, map[string]any{"entry": &e, "url": e.URL()})
+}
+
+// labInstall: 上传实验包 zip（根目录含 lab.json + index.html 等资产），
+// 原子替换同 slug 旧版。支持 multipart file 字段或原始 zip 请求体。
+func (h *handler) labInstall(w http.ResponseWriter, r *http.Request) {
+	var data []byte
+	var err error
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		if err := r.ParseMultipartForm(lab.MaxZipBytes); err != nil {
+			writeLabJSON(w, http.StatusBadRequest, map[string]string{"error": "bad multipart"})
+			return
+		}
+		f, _, ferr := r.FormFile("file")
+		if ferr != nil {
+			writeLabJSON(w, http.StatusBadRequest, map[string]string{"error": "missing file field"})
+			return
+		}
+		defer f.Close()
+		data, err = io.ReadAll(io.LimitReader(f, lab.MaxZipBytes+1))
+	} else {
+		data, err = io.ReadAll(io.LimitReader(r.Body, lab.MaxZipBytes+1))
+	}
+	if err != nil {
+		writeLabJSON(w, http.StatusBadRequest, map[string]string{"error": "read upload failed"})
+		return
+	}
+	e, err := h.lab.InstallZip(data)
+	if err != nil {
+		writeLabJSON(w, labErrStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	writeLabJSON(w, http.StatusOK, map[string]any{"entry": e, "url": e.URL()})
+}
+
+// labStatus: 上架/下架。请求体 {"status":"draft"|"published"}。
+func (h *handler) labStatus(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeLabJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
+		return
+	}
+	e, err := h.lab.SetStatus(chi.URLParam(r, "slug"), body.Status)
+	if err != nil {
+		writeLabJSON(w, labErrStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	writeLabJSON(w, http.StatusOK, map[string]any{"entry": e})
+}
+
+func (h *handler) labDelete(w http.ResponseWriter, r *http.Request) {
+	if err := h.lab.Delete(chi.URLParam(r, "slug")); err != nil {
+		writeLabJSON(w, labErrStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	writeLabJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
 // Router: 后台路由（必须只挂在内网监听地址上）。
-func Router(s *store.Store) http.Handler {
-	h := &handler{store: s}
+func Router(s *store.Store, labReg *lab.Registry) http.Handler {
+	if labReg == nil {
+		labReg = lab.New("")
+	}
+	h := &handler{store: s, lab: labReg}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
@@ -473,5 +575,11 @@ func Router(s *store.Store) http.Handler {
 	r.Get("/admin/orders", h.orderList)
 	r.Get("/admin/orders/{id}", h.orderDetail)
 	r.Post("/admin/orders/{id}/cancel", h.orderCancel)
+	// Lab 动态注册表管理接口（同走内网 + Bearer，见 docs/lab-dynamic.md）。
+	r.Get("/admin/api/lab", h.labList)
+	r.Post("/admin/api/lab/link", h.labUpsertLink)
+	r.Post("/admin/api/lab/install", h.labInstall)
+	r.Post("/admin/api/lab/{slug}/status", h.labStatus)
+	r.Delete("/admin/api/lab/{slug}", h.labDelete)
 	return r
 }

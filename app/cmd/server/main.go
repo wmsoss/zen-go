@@ -7,6 +7,8 @@
 // 环境变量：ZHONGER_ADDR（默认 127.0.0.1:8080）、
 // ZHONGER_ADMIN_ADDR（默认 127.0.0.1:8081，生产上填 Tailscale IP:8081）、
 // ZHONGER_ADMIN_TOKEN（后台 Bearer 口令；未设置时后台一律 503，fail-closed）、
+// ZHONGER_LAB_DIR（Lab 动态注册表目录，默认 ./lab-data；生产指向
+// /opt/zhonger/lab，丢目录/调管理接口即上架，不用重建）、
 // ZHONGER_DB（SQLite 文件路径，默认 ./zhonger.db；生产上经环境文件指向
 // /opt/zhonger/data/zhonger.db，该目录须归 zhonger 用户所有并可写）。
 // 支付商未接入：结账一律 501，见 internal/payment（NoopProvider）。
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"zhonger/internal/admin"
+	"zhonger/internal/lab"
 	"zhonger/internal/payment"
 	"zhonger/internal/store"
 	"zhonger/internal/web"
@@ -49,14 +52,15 @@ func main() {
 	}
 	defer st.Close()
 
+	labReg := lab.New(envOr("ZHONGER_LAB_DIR", "./lab-data"))
 	public := &http.Server{
 		Addr:              *addr,
-		Handler:           web.Router(st, payment.NoopProvider{}),
+		Handler:           web.Router(st, payment.NoopProvider{}, labReg),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	adm := &http.Server{
 		Addr:              *adminAddr,
-		Handler:           admin.Router(st),
+		Handler:           admin.Router(st, labReg),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

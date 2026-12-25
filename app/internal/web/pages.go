@@ -43,16 +43,13 @@ button.buy{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:
 const pageFoot = `<footer><span>© zhong-er.com · 一个人做的站</span><span>served by zhonger-go {{.Version}}</span></footer>
 </body></html>`
 
-var labTmpl = template.Must(template.New("lab").Parse(pageHead + `
+var labTmpl = template.Must(template.New("lab").Funcs(template.FuncMap{"add": func(a, b int) int { return a + b }}).Parse(pageHead + `
 <main><div class="kick">Lab · AI 玩具</div>
 <h1>小玩具，<br>慢慢长出来。</h1>
 <p class="lede">这里放 AI 应用开发的实测小玩意儿：能跑的、好玩的、踩过坑的。做一个，上一个，不凑数。</p>
 <div class="grid">
-<div class="card"><span class="no">01</span><h2>图文生成样本</h2><p>AI 图文生成器跑出的真实样本，每周更新，成本和效果都摊开写。</p><span class="tag">已上线 · 博客里看</span></div>
-<div class="card"><span class="no">02</span><h2>用量与账单</h2><p>token 用量、剩余百分比、云空间占用，一页看清。</p><span class="tag">自用中</span></div>
-<a class="card" href="/lab/review"><span class="no">03</span><h2>文章过审系统</h2><p>多平台 AI 检测矩阵加改写引擎，文章过审再发布。</p><span class="tag">建设中 · 看介绍</span></a>
-<a class="card" href="/lab/zensync"><span class="no">04</span><h2>zensync</h2><p>四个 agent 共用一套规则与 skill，一条命令同步。</p><span class="tag">自用中 · 看介绍</span></a>
-</div></main>` + pageFoot))
+{{range $i, $e := .Entries}}{{if $e.URL}}<a class="card" href="{{$e.URL}}">{{else}}<div class="card">{{end}}<span class="no">{{printf "%02d" (add $i 1)}}</span><h2>{{$e.Title}}</h2><p>{{$e.Summary}}</p>{{if $e.Tag}}<span class="tag">{{$e.Tag}}</span>{{end}}{{if $e.URL}}</a>{{else}}</div>{{end}}
+{{end}}</div></main>` + pageFoot))
 
 var shopListTmpl = template.Must(template.New("shopList").Funcs(tmplFuncs).Parse(pageHead + `
 <main><div class="kick">Shop · 杂货铺</div>

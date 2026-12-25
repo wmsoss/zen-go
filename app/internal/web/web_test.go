@@ -30,7 +30,7 @@ func newTestEnv(t *testing.T) (*httptest.Server, *store.Store) {
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	srv := httptest.NewServer(Router(s, payment.NoopProvider{}))
+	srv := httptest.NewServer(Router(s, payment.NoopProvider{}, nil))
 	t.Cleanup(srv.Close)
 	return srv, s
 }

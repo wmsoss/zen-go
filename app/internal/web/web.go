@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"zhonger/internal/lab"
 	"zhonger/internal/payment"
 	"zhonger/internal/store"
 )
@@ -83,9 +84,47 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func labPage(w http.ResponseWriter, r *http.Request) {
+func (h *handler) labPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = labTmpl.Execute(w, map[string]any{"Title": "Lab · AI 玩具", "Desc": "AI 小玩具入口：实测样本与自用工具。", "Version": Version})
+	entries := lab.Merge(h.lab.List(true))
+	_ = labTmpl.Execute(w, map[string]any{"Title": "Lab · AI 玩具", "Desc": "AI 小玩具入口：实测样本与自用工具。", "Version": Version, "Entries": entries})
+}
+
+// labEntry: 动态条目入口。experiment 直接出实验页；link/page 跳 href。
+func (h *handler) labEntry(w http.ResponseWriter, r *http.Request) {
+	e, err := h.lab.Get(chi.URLParam(r, "slug"))
+	if err != nil || e.Status != "published" {
+		http.NotFound(w, r)
+		return
+	}
+	if e.Type != "experiment" {
+		http.Redirect(w, r, e.Href, http.StatusFound)
+		return
+	}
+	h.serveLabFile(w, r, e, e.Entry)
+}
+
+// labAsset: 实验页静态资产（js/css/图片/glb…），路径穿越在注册表层拦截。
+func (h *handler) labAsset(w http.ResponseWriter, r *http.Request) {
+	e, err := h.lab.Get(chi.URLParam(r, "slug"))
+	if err != nil || e.Status != "published" || e.Type != "experiment" {
+		http.NotFound(w, r)
+		return
+	}
+	h.serveLabFile(w, r, e, chi.URLParam(r, "*"))
+}
+
+func (h *handler) serveLabFile(w http.ResponseWriter, r *http.Request, e *lab.Entry, rel string) {
+	full, err := h.lab.ResolveFile(e, rel)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	// 实验页是自有 JS/WebGL：允许内联脚本，但锁死来源与嵌入方。
+	w.Header().Set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFile(w, r, full)
 }
 
 func labReviewPage(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +141,7 @@ func labZensyncPage(w http.ResponseWriter, r *http.Request) {
 type handler struct {
 	store *store.Store
 	pay   payment.Provider
+	lab   *lab.Registry
 }
 
 func (h *handler) shopList(w http.ResponseWriter, r *http.Request) {
@@ -219,8 +259,11 @@ func (h *handler) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 // Router: 公共路由。未知路径返回 JSON 404（不暴露 Hugo 的 404 页，避免混淆）。
-func Router(s *store.Store, pay payment.Provider) http.Handler {
-	h := &handler{store: s, pay: pay}
+func Router(s *store.Store, pay payment.Provider, labReg *lab.Registry) http.Handler {
+	if labReg == nil {
+		labReg = lab.New("")
+	}
+	h := &handler{store: s, pay: pay, lab: labReg}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -235,10 +278,13 @@ func Router(s *store.Store, pay payment.Provider) http.Handler {
 	r.Get("/orders/{token}", h.orderPage)
 	r.Post("/api/orders/{token}/checkout", h.checkout)
 	r.Post("/api/webhooks/payment", h.paymentWebhook)
-	r.Get("/lab", labPage)
-	r.Get("/lab/", labPage)
+	r.Get("/lab", h.labPage)
+	r.Get("/lab/", h.labPage)
 	r.Get("/lab/review", labReviewPage)
 	r.Get("/lab/zensync", labZensyncPage)
+	r.Get("/lab/{slug}", h.labEntry)
+	r.Get("/lab/{slug}/", h.labEntry)
+	r.Get("/lab/{slug}/*", h.labAsset)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

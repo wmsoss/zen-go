@@ -24,7 +24,7 @@ func newTestEnv(t *testing.T, token string) (*httptest.Server, *store.Store) {
 	if err := s.CreateProduct(&store.Product{Slug: "book", Name: "测试商品", PriceCents: 1999, Currency: "USD", Active: true}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	srv := httptest.NewServer(Router(s))
+	srv := httptest.NewServer(Router(s, nil))
 	t.Cleanup(srv.Close)
 	return srv, s
 }
